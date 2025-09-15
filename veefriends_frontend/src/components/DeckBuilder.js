@@ -31,6 +31,8 @@ function DeckBuilder() {
   const [filteredCharacters, setFilteredCharacters] = useState([]);
   const [previewCard, setPreviewCard] = useState(null);
   const [hoveredCardIndex, setHoveredCardIndex] = useState(null);
+  const [showFillOutDialog, setShowFillOutDialog] = useState(false);
+  const [hoveredOption, setHoveredOption] = useState(null);
 
   // Use the centralized theme
   const { theme, baseStyles } = useVeeFriendsTheme();
@@ -41,7 +43,7 @@ function DeckBuilder() {
     container: {
       ...baseStyles.container,
       padding: '2rem',
-      maxWidth: '800px', // Changed from 1000px to 800px to match PlayerPortal
+      maxWidth: '800px',
       margin: '0 auto'
     },
     deckGrid: createGridStyles('120px', '1rem'),
@@ -59,14 +61,12 @@ function DeckBuilder() {
       position: 'relative',
       minWidth: '200px'
     },
-    // Responsive input styles for mobile
     responsiveInput: {
       ...baseStyles.input,
       width: '100%',
       maxWidth: '300px',
       boxSizing: 'border-box'
     },
-    // Responsive deck title for mobile
     deckTitle: {
       ...baseStyles.sectionTitle,
       '@media (max-width: 768px)': {
@@ -75,7 +75,6 @@ function DeckBuilder() {
         textAlign: 'center'
       }
     },
-    // Responsive preview card for mobile
     previewCardMobile: {
       ...baseStyles.previewCard,
       '@media (max-width: 768px)': {
@@ -83,6 +82,96 @@ function DeckBuilder() {
         alignItems: 'center',
         textAlign: 'center'
       }
+    },
+    dialogOverlay: {
+      position: 'fixed',
+      top: 0,
+      left: 0,
+      width: '100%',
+      height: '100%',
+      backgroundColor: 'rgba(0, 0, 0, 0.5)',
+      display: 'flex',
+      justifyContent: 'center',
+      alignItems: 'center',
+      zIndex: 1000
+    },
+    dialog: {
+      backgroundColor: 'white',
+      borderRadius: theme.borderRadius.md,
+      padding: '2rem',
+      maxWidth: '500px',
+      width: '90%',
+      boxShadow: theme.shadows.popup,
+      border: `2px solid ${theme.colors.blue}`
+    },
+    dialogTitle: {
+      fontSize: '1.5rem',
+      fontWeight: 'bold',
+      color: theme.colors.blue,
+      marginBottom: '1.5rem',
+      textAlign: 'center'
+    },
+    optionButton: {
+      width: '100%',
+      padding: '1rem',
+      margin: '0.5rem 0',
+      backgroundColor: theme.colors.lightBlue,
+      border: `2px solid ${theme.colors.blue}`,
+      borderRadius: theme.borderRadius.sm,
+      cursor: 'pointer',
+      transition: 'all 0.3s ease',
+      textAlign: 'left'
+    },
+    optionButtonHovered: {
+      width: '100%',
+      padding: '1rem',
+      margin: '0.5rem 0',
+      backgroundColor: theme.colors.blue,
+      border: `2px solid ${theme.colors.blue}`,
+      borderRadius: theme.borderRadius.sm,
+      cursor: 'pointer',
+      transition: 'all 0.3s ease',
+      textAlign: 'left'
+    },
+    optionTitle: {
+      fontWeight: 'bold',
+      color: theme.colors.blue,
+      fontSize: '1.1rem',
+      marginBottom: '0.5rem'
+    },
+    optionTitleHovered: {
+      fontWeight: 'bold',
+      color: 'white',
+      fontSize: '1.1rem',
+      marginBottom: '0.5rem'
+    },
+    optionDescription: {
+      color: theme.colors.darkGray,
+      fontSize: '0.9rem'
+    },
+    optionDescriptionHovered: {
+      color: 'white',
+      fontSize: '0.9rem'
+    },
+    dialogButtons: {
+      display: 'flex',
+      gap: '1rem',
+      justifyContent: 'center',
+      marginTop: '1.5rem'
+    },
+    cancelButton: {
+      ...baseStyles.button,
+      backgroundColor: theme.colors.lightBlue,
+      color: theme.colors.blue,
+      fontWeight: 'bold',
+      border: `2px solid ${theme.colors.blue}`
+    },
+    removeAllButton: {
+      ...baseStyles.button,
+      backgroundColor: theme.colors.red,
+      color: 'white',
+      fontSize: '0.9rem',
+      padding: '0.5rem 1rem'
     }
   };
 
@@ -285,7 +374,7 @@ function DeckBuilder() {
     setFilteredCharacters([]);
   };
 
-  const fillOutDeck = async () => {
+  const fillOutDeck = async (gameplayType = 'complete') => {
     if (deck.length >= 20) {
       alert('Deck is already full!');
       return;
@@ -294,7 +383,14 @@ function DeckBuilder() {
     try {
       // Fetch all available cards
       const res = await axios.get(`${API_BASE}/api/cards`);
-      const availableCards = res.data;
+      let availableCards = res.data;
+      
+      // Filter cards based on gameplay type
+      if (gameplayType === 'fantasy') {
+        availableCards = availableCards.filter(card => card.score >= 71);
+      } else if (gameplayType === 'lowscore') {
+        availableCards = availableCards.filter(card => card.score <= 65);
+      }
       
       // Get characters already in deck
       const usedCharacters = deck.map(card => card.character.toUpperCase());
@@ -305,7 +401,7 @@ function DeckBuilder() {
       );
       
       if (unusedCards.length === 0) {
-        alert('No more unique characters available!');
+        alert(`No more unique characters available for ${gameplayType === 'fantasy' ? 'TCG Fantasy Gameplay' : gameplayType === 'lowscore' ? 'Low Score Gameplay' : 'Complete and Collect'}!`);
         return;
       }
 
@@ -367,13 +463,18 @@ function DeckBuilder() {
       }
       
       setDeck(currentDeck);
+      setShowFillOutDialog(false);
       
       const finalRarityPoints = currentDeck.reduce((sum, card) => {
         return sum + (rarityPoints[card.rarity] || 0);
       }, 0);
       
+      const gameplayTypeText = gameplayType === 'fantasy' ? 'TCG Fantasy Gameplay (71+ score)' : 
+                              gameplayType === 'lowscore' ? 'Low Score Gameplay (65 or lower)' : 
+                              'Complete and Collect';
+      
       alert(
-        `Deck automatically filled!\n` +
+        `Deck automatically filled for ${gameplayTypeText}!\n` +
         `Total cards: ${currentDeck.length}/20\n` +
         `Rarity points: ${finalRarityPoints}/15\n` +
         `Added ${remainingSlots} random cards.`
@@ -382,6 +483,31 @@ function DeckBuilder() {
     } catch (err) {
       console.error('Failed to fill out deck:', err);
       alert('Failed to fill out deck. Please try again.');
+    }
+  };
+
+  const handleFillOutClick = () => {
+    setShowFillOutDialog(true);
+  };
+
+  const handleDialogClose = () => {
+    setShowFillOutDialog(false);
+    setHoveredOption(null);
+  };
+
+  const removeAllCards = () => {
+    if (deck.length === 0) {
+      alert('Deck is already empty!');
+      return;
+    }
+    
+    const confirmed = window.confirm(
+      `Are you sure you want to remove all ${deck.length} cards from your deck? This action cannot be undone.`
+    );
+    
+    if (confirmed) {
+      setDeck([]);
+      alert('All cards removed from deck!');
     }
   };
 
@@ -583,9 +709,25 @@ function DeckBuilder() {
         
         {/* Deck Display - Fixed: Removed redundant incomplete text */}
         <div style={styles.section}>
-          <h3 style={styles.sectionTitle}>
-            🎯 Current Deck ({deck.length}/20) | Rarity Points: {totalRarityPoints}/15
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
+            <h3 style={{ ...styles.sectionTitle, margin: 0 }}>
+              🎯 Current Deck ({deck.length}/20) | Rarity Points: {totalRarityPoints}/15
+            </h3>
+            {deck.length > 0 && (
+              <button 
+                onClick={removeAllCards}
+                style={styles.removeAllButton}
+                onMouseEnter={e => Object.assign(e.target.style, styles.buttonHover)}
+                onMouseLeave={e => {
+                  e.target.style.transform = 'none';
+                  e.target.style.boxShadow = theme.shadows.button;
+                  e.target.style.backgroundColor = theme.colors.red;
+                }}
+              >
+                🗑️ Remove All
+              </button>
+            )}
+          </div>
           
           <div style={styles.deckGrid}>
             {deck.map((card, idx) => {
@@ -665,7 +807,7 @@ function DeckBuilder() {
             
             {deck.length < 20 && (
               <button 
-                onClick={fillOutDeck}
+                onClick={handleFillOutClick}
                 style={{
                   ...styles.button,
                   backgroundColor: theme.colors.green,
@@ -690,10 +832,77 @@ function DeckBuilder() {
           )}
         </div>
 
-        <hr style={styles.hr} />
-        
-        {/* Remove the old Load Saved Decks section - it's now moved up */}
-
+        {/* Fill Out Deck Dialog */}
+        {showFillOutDialog && (
+          <div style={styles.dialogOverlay} onClick={handleDialogClose}>
+            <div style={styles.dialog} onClick={e => e.stopPropagation()}>
+              <div style={styles.dialogTitle}>
+                Build out deck for:
+              </div>
+              
+              <button 
+                style={hoveredOption === 'complete' ? styles.optionButtonHovered : styles.optionButton}
+                onClick={() => fillOutDeck('complete')}
+                onMouseEnter={() => setHoveredOption('complete')}
+                onMouseLeave={() => setHoveredOption(null)}
+              >
+                <div style={hoveredOption === 'complete' ? styles.optionTitleHovered : styles.optionTitle}>
+                  1. Complete and Collect
+                </div>
+                <div style={hoveredOption === 'complete' ? styles.optionDescriptionHovered : styles.optionDescription}>
+                  Uses all available cards with random selection for a balanced collection experience.
+                </div>
+              </button>
+              
+              <button 
+                style={hoveredOption === 'fantasy' ? styles.optionButtonHovered : styles.optionButton}
+                onClick={() => fillOutDeck('fantasy')}
+                onMouseEnter={() => setHoveredOption('fantasy')}
+                onMouseLeave={() => setHoveredOption(null)}
+              >
+                <div style={hoveredOption === 'fantasy' ? styles.optionTitleHovered : styles.optionTitle}>
+                  2. TCG Fantasy Gameplay
+                </div>
+                <div style={hoveredOption === 'fantasy' ? styles.optionDescriptionHovered : styles.optionDescription}>
+                  Only includes high-powered cards with total scores of 71 or higher for competitive play.
+                </div>
+              </button>
+              
+              <button 
+                style={hoveredOption === 'lowscore' ? styles.optionButtonHovered : styles.optionButton}
+                onClick={() => fillOutDeck('lowscore')}
+                onMouseEnter={() => setHoveredOption('lowscore')}
+                onMouseLeave={() => setHoveredOption(null)}
+              >
+                <div style={hoveredOption === 'lowscore' ? styles.optionTitleHovered : styles.optionTitle}>
+                  3. Low Score Gameplay
+                </div>
+                <div style={hoveredOption === 'lowscore' ? styles.optionDescriptionHovered : styles.optionDescription}>
+                  Only includes lower-powered cards with total scores of 65 or lower for casual play.
+                </div>
+              </button>
+              
+              <div style={styles.dialogButtons}>
+                <button 
+                  style={styles.cancelButton}
+                  onClick={handleDialogClose}
+                  onMouseEnter={e => {
+                    e.target.style.backgroundColor = theme.colors.blue;
+                    e.target.style.color = 'white';
+                  }}
+                  onMouseLeave={e => {
+                    e.target.style.transform = 'none';
+                    e.target.style.boxShadow = theme.shadows.button;
+                    e.target.style.backgroundColor = theme.colors.lightBlue;
+                    e.target.style.color = theme.colors.blue;
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
