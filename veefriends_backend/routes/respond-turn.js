@@ -61,15 +61,32 @@ router.post('/:gameId/respond-turn', async (req, res) => {
       game.usedTTT = { P1: false, P2: false };
     }
 
+    console.log('🔍 TTT DEBUG - Before processing:');
+    console.log('useTTT:', useTTT);
+    console.log('currentChallenger:', currentChallenger);
+    console.log('currentDefender:', currentDefender);
+    console.log('round.attacker:', round.attacker);
+    console.log('round.counterChallenger:', round.counterChallenger);
+    console.log('game.usedTTT before:', JSON.stringify(game.usedTTT));
+
     if (useTTT) {
-      console.log('🪙 TTT requested by:', currentDefender);
+      console.log('🚨 TTT USAGE DEBUG:');
+      console.log('  req.body:', req.body);
+      console.log('  currentDefender:', currentDefender);
+      console.log('  currentChallenger:', currentChallenger);
+      console.log('  game.usedTTT before:', JSON.stringify(game.usedTTT));
       
-      // Check if this player has already used TTT
-      if (game.usedTTT[currentDefender]) {
+      // Use the actual player who sent the request
+      const actualPlayer = req.body.playerRole || currentDefender;
+      console.log('  actualPlayer using TTT:', actualPlayer);
+      
+      if (game.usedTTT[actualPlayer]) {
         return res.status(400).json({ error: 'You have already used TTT this game' });
       }
+      
+      game.usedTTT[actualPlayer] = true;
+      console.log('  game.usedTTT after:', JSON.stringify(game.usedTTT));
 
-      console.log('🪙 TTT used by player:', currentDefender);
       round.attribute = 'Total Score';
 
       const challengerScore = Math.round(challengerCard.Score);
@@ -103,10 +120,6 @@ router.post('/:gameId/respond-turn', async (req, res) => {
         game.pendingPoints.stamina += 1;
         console.log('🤝 TTT Push - Pending points:', game.pendingPoints);
       }
-
-      // Mark TTT as used for this player
-      game.usedTTT[currentDefender] = true;
-      console.log('🪙 TTT marked as used for:', currentDefender);
 
     } else if (decision === 'accept') {
       const attr = round.attribute;

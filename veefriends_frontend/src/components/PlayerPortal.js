@@ -411,9 +411,9 @@ const PlayerPortal = ({ gameId, playerEmail }) => {
   const challengedAttrs = round?.challengedAttributes || [];
   const rejectedAttrs = round?.rejections || {};
   const allRejected = Object.values(rejectedAttrs).filter(Boolean).length >= 3;
-  
-  const isAttackerCardCore = drawnCard?.rarity?.toLowerCase() === 'core';
-  const canUseTTT = !isResolved && !game?.usedTTT?.[playerRole] && !allRejected && !isAttackerCardCore;
+
+  // TTT Calculation - Simplified
+  const canUseTTT = !isResolved && !game?.usedTTT?.[playerRole] && drawnCard?.rarity?.toLowerCase() !== 'core';
 
   const currentChallenger = round?.counterChallenger || originalAttacker;
   const currentDefender = currentChallenger === 'P1' ? 'P2' : 'P1';
@@ -444,6 +444,13 @@ const PlayerPortal = ({ gameId, playerEmail }) => {
   console.log("availableCounterAttrs:", availableCounterAttrs);
   console.log("canCounter:", canCounter);
   console.log("round.counterChallenger:", round?.counterChallenger);
+  console.log("🪙 TTT DETAILED VALUES:");
+  console.log("  game.usedTTT:", game?.usedTTT);
+  console.log("  playerRole:", playerRole);
+  console.log("  game.usedTTT[playerRole]:", game?.usedTTT?.[playerRole]);
+  console.log("  !game?.usedTTT?.[playerRole]:", !game?.usedTTT?.[playerRole]);
+  console.log("  drawnCard.rarity:", drawnCard?.rarity);
+  console.log("  drawnCard?.rarity?.toLowerCase() !== 'core':", drawnCard?.rarity?.toLowerCase() !== 'core');
 
   const getExpectedAttacker = () => {
     if (!game || !game.rounds || game.rounds.length === 0) return 'P1';
