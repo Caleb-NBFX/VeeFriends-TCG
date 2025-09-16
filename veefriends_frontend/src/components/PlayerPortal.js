@@ -412,8 +412,11 @@ const PlayerPortal = ({ gameId, playerEmail }) => {
   const rejectedAttrs = round?.rejections || {};
   const allRejected = Object.values(rejectedAttrs).filter(Boolean).length >= 3;
 
-  // TTT Calculation - Simplified
-  const canUseTTT = !isResolved && !game?.usedTTT?.[playerRole] && drawnCard?.rarity?.toLowerCase() !== 'core';
+  // TTT Calculation - Simplified and restricted by game mode
+  const canUseTTT = !isResolved && 
+    !game?.usedTTT?.[playerRole] && 
+    drawnCard?.rarity?.toLowerCase() !== 'core' &&
+    game?.gameMode === 'official'; // Only allow TTT in official mode
 
   const currentChallenger = round?.counterChallenger || originalAttacker;
   const currentDefender = currentChallenger === 'P1' ? 'P2' : 'P1';
@@ -538,7 +541,14 @@ const PlayerPortal = ({ gameId, playerEmail }) => {
       <h3 style={styles.subHeader}>
         {playerRole === 'P1' ? 'Player 1' : playerRole === 'P2' ? 'Player 2' : 'Unknown'}
         {game && (
-          <span> - {isCurrentChallenger ? 'Challenging' : 'Defending'}</span>
+          <>
+            <span> - {isCurrentChallenger ? 'Challenging' : 'Defending'}</span>
+            {game.gameMode && (
+              <span style={{ fontSize: '0.9rem', color: theme.colors.lightGray, display: 'block', marginTop: '0.25rem' }}>
+                {game.gameMode === 'official' ? '🏆 TGC Official Rules' : '📉 Low Score Rules'}
+              </span>
+            )}
+          </>
         )}
       </h3>
 

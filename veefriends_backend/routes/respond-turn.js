@@ -34,6 +34,7 @@ router.post('/:gameId/respond-turn', async (req, res) => {
     const currentDefender = currentChallenger === 'P1' ? 'P2' : 'P1';
     
     console.log('🎯 BEFORE PROCESSING:');
+    console.log('Game Mode:', game.gameMode); // Add game mode logging
     console.log('round.attacker:', round.attacker);
     console.log('round.counterChallenger:', round.counterChallenger);
     console.log('currentChallenger:', currentChallenger);
@@ -56,7 +57,7 @@ router.post('/:gameId/respond-turn', async (req, res) => {
       game.pendingPoints = { aura: 0, skill: 0, stamina: 0 };
     }
 
-    // Initialize usedTTT tracking
+    // Initialize usedTTT tracking (only for official mode)
     if (!game.usedTTT) {
       game.usedTTT = { P1: false, P2: false };
     }
@@ -69,7 +70,8 @@ router.post('/:gameId/respond-turn', async (req, res) => {
     console.log('round.counterChallenger:', round.counterChallenger);
     console.log('game.usedTTT before:', JSON.stringify(game.usedTTT));
 
-    if (useTTT) {
+    // TTT Logic - Only allow in official mode
+    if (useTTT && game.gameMode === 'official') {
       console.log('🚨 TTT USAGE DEBUG:');
       console.log('  req.body:', req.body);
       console.log('  currentDefender:', currentDefender);
@@ -94,15 +96,23 @@ router.post('/:gameId/respond-turn', async (req, res) => {
 
       console.log('🪙 TTT Scores - Challenger:', challengerScore, 'Defender:', defenderScore);
 
-      if (challengerScore > defenderScore) {
-        round.winner = currentChallenger;
-        round.result = null;
-      } else if (challengerScore < defenderScore) {
-        round.winner = currentDefender;
-        round.result = null;
+      // Determine winner based on game mode
+      if (game.gameMode === 'lowscore') {
+        // This should never happen since TTT is disabled in low score mode
+        console.error('TTT should not be available in low score mode');
+        return res.status(400).json({ error: 'TTT is not available in Low Score mode' });
       } else {
-        round.winner = null;
-        round.result = 'push';
+        // Official mode - higher score wins
+        if (challengerScore > defenderScore) {
+          round.winner = currentChallenger;
+          round.result = null;
+        } else if (challengerScore < defenderScore) {
+          round.winner = currentDefender;
+          round.result = null;
+        } else {
+          round.winner = null;
+          round.result = 'push';
+        }
       }
       
       if (round.winner) {
@@ -121,6 +131,10 @@ router.post('/:gameId/respond-turn', async (req, res) => {
         console.log('🤝 TTT Push - Pending points:', game.pendingPoints);
       }
 
+    } else if (useTTT && game.gameMode === 'lowscore') {
+      // Reject TTT usage in low score mode
+      return res.status(400).json({ error: 'TTT is not available in Low Score mode' });
+      
     } else if (decision === 'accept') {
       const attr = round.attribute;
       console.log(`✅ Accepted attribute: ${attr}`);
@@ -129,15 +143,31 @@ router.post('/:gameId/respond-turn', async (req, res) => {
 
       console.log(`⚖️ Comparison - Challenger ${attr}: ${valC}, Defender ${attr}: ${valD}`);
 
-      if (valC > valD) {
-        round.winner = currentChallenger;
-        round.result = null;
-      } else if (valC < valD) {
-        round.winner = currentDefender;
-        round.result = null;
+      // Determine winner based on game mode
+      if (game.gameMode === 'lowscore') {
+        // Low score mode - lower value wins
+        if (valC < valD) {
+          round.winner = currentChallenger;
+          round.result = null;
+        } else if (valC > valD) {
+          round.winner = currentDefender;
+          round.result = null;
+        } else {
+          round.winner = null;
+          round.result = 'push';
+        }
       } else {
-        round.winner = null;
-        round.result = 'push';
+        // Official mode - higher value wins
+        if (valC > valD) {
+          round.winner = currentChallenger;
+          round.result = null;
+        } else if (valC < valD) {
+          round.winner = currentDefender;
+          round.result = null;
+        } else {
+          round.winner = null;
+          round.result = 'push';
+        }
       }
 
       if (round.winner) {
@@ -145,7 +175,7 @@ router.post('/:gameId/respond-turn', async (req, res) => {
         const rejectionCount = Object.values(round.rejections || {}).filter(Boolean).length;
         const challengeCount = rejectionCount + 1;
         
-        console.log(`🏆 Winner: ${round.winner}, Challenge count: ${challengeCount}`);
+        console.log(`🏆 Winner: ${round.winner}, Challenge count: ${challengeCount}, Game mode: ${game.gameMode}`);
         
         // Award all pending points if any, then reset
         if (attr === 'Aura') {
@@ -211,16 +241,34 @@ router.post('/:gameId/respond-turn', async (req, res) => {
         round.attribute = 'Total Score';
         const scoreC = Math.round(challengerCard.Score);
         const scoreD = Math.round(defenderCard.Score);
-        if (scoreC > scoreD) {
-          round.winner = currentChallenger;
-          round.result = null;
-        } else if (scoreC < scoreD) {
-          round.winner = currentDefender;
-          round.result = null;
+        
+        // Determine winner based on game mode
+        if (game.gameMode === 'lowscore') {
+          // Low score mode - lower total score wins
+          if (scoreC < scoreD) {
+            round.winner = currentChallenger;
+            round.result = null;
+          } else if (scoreC > scoreD) {
+            round.winner = currentDefender;
+            round.result = null;
+          } else {
+            round.winner = null;
+            round.result = 'push';
+          }
         } else {
-          round.winner = null;
-          round.result = 'push';
+          // Official mode - higher total score wins
+          if (scoreC > scoreD) {
+            round.winner = currentChallenger;
+            round.result = null;
+          } else if (scoreC < scoreD) {
+            round.winner = currentDefender;
+            round.result = null;
+          } else {
+            round.winner = null;
+            round.result = 'push';
+          }
         }
+        
         if (round.winner) {
           const winnerScore = game[round.winner === 'P1' ? 'player1' : 'player2'].score;
           // Award all pending points if any, then reset
@@ -228,7 +276,7 @@ router.post('/:gameId/respond-turn', async (req, res) => {
           winnerScore.skill += game.pendingPoints.skill + 1;
           winnerScore.stamina += game.pendingPoints.stamina + 1;
           game.pendingPoints = { aura: 0, skill: 0, stamina: 0 };
-          console.log('🏆 All rejected winner:', round.winner, 'New scores:', winnerScore);
+          console.log(`🏆 All rejected winner (${game.gameMode} mode):`, round.winner, 'New scores:', winnerScore);
         } else {
           // Push: accumulate 1 point for each attribute
           game.pendingPoints.aura += 1;
@@ -327,6 +375,7 @@ router.post('/:gameId/respond-turn', async (req, res) => {
     console.log('Final game.winner:', game.winner);
     console.log('Final game.usedTTT:', game.usedTTT);
     console.log('Final game.attacker:', game.attacker);
+    console.log('Final game.gameMode:', game.gameMode);
 
     // Pre-create next round when current round is resolved
     if (round.winner || round.result === 'push') {
@@ -388,6 +437,7 @@ router.post('/:gameId/respond-turn', async (req, res) => {
     console.log('Persisted game.winner:', savedGame.winner);
     console.log('Persisted game.usedTTT:', savedGame.usedTTT);
     console.log('Persisted game.attacker:', savedGame.attacker);
+    console.log('Persisted game.gameMode:', savedGame.gameMode);
 
     // Return whether the round is resolved (use existing isResolved if it exists, or create it here)
     const roundIsResolved = !!(round.winner || round.result === 'push');

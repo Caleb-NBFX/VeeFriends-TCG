@@ -32,7 +32,9 @@ function ProducerDashboard() {
   const [lastCaptivateData, setLastCaptivateData] = useState(null);
   const [lastPlayerData, setLastPlayerData] = useState(null);
   const [showAdminEdit, setShowAdminEdit] = useState(false);
-  const [showDeckManifest, setShowDeckManifest] = useState(false); // Add this line
+  const [showDeckManifest, setShowDeckManifest] = useState(false);
+  const [showGameModeSelector, setShowGameModeSelector] = useState(false); // Add this state
+  const [selectedGameMode, setSelectedGameMode] = useState('official'); // Add this state
 
   const lastRoundIdRef = useRef(null);
   const sentWinnersRef = useRef(new Set());
@@ -507,6 +509,13 @@ function ProducerDashboard() {
       return;
     }
 
+    // Show game mode selector instead of immediately starting the game
+    setShowGameModeSelector(true);
+  };
+
+  const handleStartGameWithMode = async (gameMode) => {
+    setShowGameModeSelector(false);
+    
     const player1Data = { 
       name: `${selectedDeck1.firstName} ${selectedDeck1.lastName}`.trim(),
       firstName: selectedDeck1.firstName,
@@ -528,16 +537,17 @@ function ProducerDashboard() {
     };
 
     try {
-      // Step 1: Create the game
+      // Step 1: Create the game with game mode
       const createRes = await axios.post(`${API_BASE}/api/games`, {
         player1: player1Data,
-        player2: player2Data
+        player2: player2Data,
+        gameMode: gameMode // Include game mode in the request
       });
       
       const newGameId = createRes.data._id;
       setGameId(newGameId);
       
-      console.log('Game created, ID:', newGameId);
+      console.log('Game created, ID:', newGameId, 'Mode:', gameMode);
       
       // Step 2: Wait for backend to complete game setup (including first round)
       console.log('Waiting for backend to complete game setup...');
@@ -553,7 +563,8 @@ function ProducerDashboard() {
       // Navigate to producer URL with gameId
       navigate(`/producer?gameId=${newGameId}`);
       
-      alert(`Game started! Game ID: ${newGameId}`);
+      const modeDisplayName = gameMode === 'official' ? 'TGC Official Rules' : 'Low Score Rules';
+      alert(`Game started! Game ID: ${newGameId}\nMode: ${modeDisplayName}`);
       
       // Step 4: Send initial data to Captivate
       console.log('Sending initial data to Captivate...');
@@ -992,6 +1003,114 @@ function ProducerDashboard() {
           )}
         </div>
 
+        {/* Game Mode Selection Modal */}
+        {showGameModeSelector && (
+          <div style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              backgroundColor: theme.colors.darkPurple,
+              padding: '2rem',
+              borderRadius: theme.borderRadius.lg,
+              border: `3px solid ${theme.colors.gold}`,
+              maxWidth: '500px',
+              width: '90%'
+            }}>
+              <h3 style={{
+                ...styles.sectionTitle,
+                textAlign: 'center',
+                marginBottom: '1.5rem'
+              }}>
+                🎮 Select Game Mode
+              </h3>
+              
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '1rem'
+              }}>
+                <button
+                  onClick={() => handleStartGameWithMode('official')}
+                  style={{
+                    ...styles.button,
+                    backgroundColor: theme.colors.green,
+                    borderColor: theme.colors.green,
+                    padding: '1rem 2rem',
+                    fontSize: '1.1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.5rem'
+                  }}
+                  onMouseEnter={e => Object.assign(e.target.style, styles.buttonHover)}
+                  onMouseLeave={e => {
+                    e.target.style.transform = 'none';
+                    e.target.style.boxShadow = theme.shadows.button;
+                  }}
+                >
+                  <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>🏆 TGC Official Rules</span>
+                  <span style={{ fontSize: '0.9rem', color: theme.colors.lightGray, textTransform: 'none' }}>
+                    Higher values win • TTT available • Traditional gameplay
+                  </span>
+                </button>
+                
+                <button
+                  onClick={() => handleStartGameWithMode('lowscore')}
+                  style={{
+                    ...styles.button,
+                    backgroundColor: theme.colors.blue,
+                    borderColor: theme.colors.blue,
+                    padding: '1rem 2rem',
+                    fontSize: '1.1rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.5rem'
+                  }}
+                  onMouseEnter={e => Object.assign(e.target.style, styles.buttonHover)}
+                  onMouseLeave={e => {
+                    e.target.style.transform = 'none';
+                    e.target.style.boxShadow = theme.shadows.button;
+                  }}
+                >
+                  <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>📉 Low Score Rules</span>
+                  <span style={{ fontSize: '0.9rem', color: theme.colors.lightGray, textTransform: 'none' }}>
+                    Lower values win • No TTT • Inclusive for all collections
+                  </span>
+                </button>
+                
+                <button
+                  onClick={() => setShowGameModeSelector(false)}
+                  style={{
+                    ...styles.button,
+                    backgroundColor: theme.colors.lightGray,
+                    borderColor: theme.colors.lightGray,
+                    color: theme.colors.black,
+                    padding: '0.5rem 1rem',
+                    fontSize: '0.9rem'
+                  }}
+                  onMouseEnter={e => Object.assign(e.target.style, styles.buttonHover)}
+                  onMouseLeave={e => {
+                    e.target.style.transform = 'none';
+                    e.target.style.boxShadow = theme.shadows.button;
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Game Control Section - Only show when no game is active */}
         {!gameId && (
           <div style={styles.gameControlSection}>
@@ -1062,6 +1181,13 @@ function ProducerDashboard() {
             <p style={styles.gameIdDisplay}>
               <strong>Game ID:</strong> {gameId}
             </p>
+            
+            {/* Show game mode */}
+            {gameState?.gameMode && (
+              <p style={styles.gameIdDisplay}>
+                <strong>Mode:</strong> {gameState.gameMode === 'official' ? '🏆 TGC Official Rules' : '📉 Low Score Rules'}
+              </p>
+            )}
 
             {/* Producer Dashboard Game Link */}
             <div style={styles.portalLinkSection}>
@@ -1408,23 +1534,31 @@ function ProducerDashboard() {
                     🎴 Player 1: {gameState.player1?.name || 'Unknown'}
                     {gameState.player1?.handle && (
                       <div style={{ fontSize: '0.9rem', fontWeight: 'normal', marginTop: '0.25rem' }}>
-                        (@{gameState.player1.handle.replace(/^@+/, '')})
+                        @{gameState.player1.handle}
                       </div>
                     )}
                   </div>
-                  <div style={{ color: theme.colors.lightGray, fontSize: '0.8rem', marginBottom: '0.5rem' }}>
-                    {gameState.player1?.deck?.length || 0} cards remaining
+                  <div style={styles.cardList}>
+                    {gameState.player1.deck && gameState.player1.deck.length > 0 ? (
+                      gameState.player1.deck.map((card, index) => (
+                        <div key={index} style={styles.cardItem}>
+                          <div>
+                            <div style={styles.cardName}>{card.character}</div>
+                            <div style={styles.cardRarity}>{card.rarity}</div>
+                          </div>
+                          <div>
+                            <div style={styles.cardName}>Aura: {card.Aura}</div>
+                            <div style={styles.cardName}>Skill: {card.Skill}</div>
+                            <div style={styles.cardName}>Stamina: {card.Stamina}</div>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div style={{ color: theme.colors.lightGray, padding: '0.5rem' }}>
+                        No cards found in this deck.
+                      </div>
+                    )}
                   </div>
-                  <ul style={styles.cardList}>
-                    {gameState.player1?.deck?.map((card, index) => (
-                      <li key={index} style={styles.cardItem}>
-                        <span style={styles.cardName}>
-                          {index + 1}. {card.character}
-                        </span>
-                        <span style={styles.cardRarity}>({card.rarity})</span>
-                      </li>
-                    )) || <li style={{ color: theme.colors.lightGray }}>No cards remaining</li>}
-                  </ul>
                 </div>
               </div>
 
@@ -1435,196 +1569,36 @@ function ProducerDashboard() {
                     🎴 Player 2: {gameState.player2?.name || 'Unknown'}
                     {gameState.player2?.handle && (
                       <div style={{ fontSize: '0.9rem', fontWeight: 'normal', marginTop: '0.25rem' }}>
-                        (@{gameState.player2.handle.replace(/^@+/, '')})
+                        @{gameState.player2.handle}
                       </div>
                     )}
                   </div>
-                  <div style={{ color: theme.colors.lightGray, fontSize: '0.8rem', marginBottom: '0.5rem' }}>
-                    {gameState.player2?.deck?.length || 0} cards remaining
+                  <div style={styles.cardList}>
+                    {gameState.player2.deck && gameState.player2.deck.length > 0 ? (
+                      gameState.player2.deck.map((card, index) => (
+                        <div key={index} style={styles.cardItem}>
+                          <div>
+                            <div style={styles.cardName}>{card.character}</div>
+                            <div style={styles.cardRarity}>{card.rarity}</div>
+                          </div>
+                          <div>
+                            <div style={styles.cardName}>Aura: {card.Aura}</div>
+                            <div style={styles.cardName}>Skill: {card.Skill}</div>
+                            <div style={styles.cardName}>Stamina: {card.Stamina}</div>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div style={{ color: theme.colors.lightGray, padding: '0.5rem' }}>
+                        No cards found in this deck.
+                      </div>
+                    )}
                   </div>
-                  <ul style={styles.cardList}>
-                    {gameState.player2?.deck?.map((card, index) => (
-                      <li key={index} style={styles.cardItem}>
-                        <span style={styles.cardName}>
-                          {index + 1}. {card.character}
-                        </span>
-                        <span style={styles.cardRarity}>({card.rarity})</span>
-                      </li>
-                    )) || <li style={{ color: theme.colors.lightGray }}>No cards remaining</li>}
-                  </ul>
                 </div>
               </div>
             </div>
-
-            {/* Optional: Print button */}
-            <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-              <button
-                onClick={() => {
-                  const manifestContent = `VEEFRIENDS CARD GAME - DECK MANIFEST\nGame ID: ${gameId}\n\nPLAYER 1: ${gameState.player1?.name}${gameState.player1?.handle ? ` (@${gameState.player1.handle.replace(/^@+/, '')})` : ''}\n${gameState.player1?.deck?.map((card, i) => `${i+1}. ${card.character} (${card.rarity})`).join('\n') || 'No cards remaining'}\n\nPLAYER 2: ${gameState.player2?.name}${gameState.player2?.handle ? ` (@${gameState.player2.handle.replace(/^@+/, '')})` : ''}\n${gameState.player2?.deck?.map((card, i) => `${i+1}. ${card.character} (${card.rarity})`).join('\n') || 'No cards remaining'}`;
-                  
-                  const printWindow = window.open('', '_blank');
-                  printWindow.document.write(`
-                    <html><head><title>Deck Manifest - ${gameId}</title></head>
-                    <body style="font-family: monospace; white-space: pre-wrap; padding: 20px;">
-                      ${manifestContent}
-                    </body></html>
-                  `);
-                  printWindow.print();
-                }}
-                style={{
-                  ...baseStyles.button,
-                  backgroundColor: theme.colors.green,
-                  borderColor: theme.colors.green,
-                  fontSize: '0.9rem',
-                  padding: '0.5rem 1rem'
-                }}
-              >
-                🖨️ Print Manifest
-              </button>
-            </div>
           </div>
         )}
-
-        {/* Captivate Data Section */}
-        <div style={styles.captivateSection}>
-          <h3 style={styles.sectionTitle}>📡 Captivate Integration</h3>
-          
-          {/* Last Round Data Sent */}
-          {lastCaptivateData && (
-            <div>
-              <h4 style={{ color: theme.colors.lightBlue, marginBottom: '0.5rem' }}>
-                Last Round Data Sent to Captivate:
-              </h4>
-              <pre style={styles.captivateData}>
-                {JSON.stringify(lastCaptivateData, null, 2)}
-              </pre>
-            </div>
-          )}
-
-          {/* Last Player Data Sent */}
-          {lastPlayerData && (
-            <div style={{ marginTop: '1rem' }}>
-              <h4 style={{ color: theme.colors.lightBlue, marginBottom: '0.5rem' }}>
-                Last Player/Score Data Sent to Captivate:
-              </h4>
-              <pre style={styles.captivateData}>
-                {JSON.stringify(lastPlayerData, null, 2)}
-              </pre>
-            </div>
-          )}
-
-          {/* Two Separate Resend Buttons */}
-          {gameId && gameState && (
-            <div style={{ marginTop: '1rem', textAlign: 'center', display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button 
-                onClick={async () => {
-                  try {
-                    console.log('🔄 RESEND ROUND: Starting round data resync...');
-                    
-                    // First, refresh the game state
-                    const gameRes = await axios.get(`${API_BASE}/api/games/${gameId}`);
-                    const freshGameState = gameRes.data;
-                    setGameState(freshGameState);
-                    console.log('🔄 Fresh game state fetched');
-                    
-                    // Send current and next round data
-                    const currentRound = freshGameState.currentRound;
-                    const rounds = freshGameState.rounds || [];
-                    const currentRoundObj = rounds[currentRound - 1];
-                    const nextRoundObj = rounds[currentRound]; // Next round
-                    
-                    if (currentRoundObj || nextRoundObj) {
-                      console.log('🔄 Sending current and next round data...');
-                      const results = await sendBothRoundsDataToCaptivate(currentRoundObj, nextRoundObj, freshGameState);
-                      
-                      if (currentRoundObj) {
-                        setLastCaptivateData(mapRoundDataForCaptivate(currentRoundObj));
-                      }
-                      
-                      console.log('✅ Round data sent:', results);
-                      alert('✅ Round data successfully resent to Captivate!');
-                    } else {
-                      alert('⚠️ No round data available to send');
-                    }
-                    
-                    console.log('🔄 RESEND ROUND: Round data resync finished successfully');
-                    
-                  } catch (err) {
-                    console.error('🔄 RESEND ROUND: Failed to resend round data:', err);
-                    alert('❌ Failed to resend round data to Captivate. Check console for details.');
-                  }
-                }}
-                style={{
-                  ...styles.button,
-                  backgroundColor: theme.colors.blue,
-                  borderColor: theme.colors.blue,
-                  fontSize: '1rem',
-                  padding: '0.75rem 1.25rem'
-                }}
-                onMouseEnter={e => Object.assign(e.target.style, {
-                  transform: 'translateY(-2px)',
-                  boxShadow: `0 8px 25px rgba(59, 130, 246, 0.3)`
-                })}
-                onMouseLeave={e => {
-                  e.target.style.transform = 'none';
-                  e.target.style.boxShadow = theme.shadows.button;
-                }}
-              >
-                🎴 Resend Round Data
-              </button>
-
-              <button 
-                onClick={async () => {
-                  try {
-                    console.log('🔄 RESEND WINNER: Starting winner/player data resync...');
-                    
-                    // First, refresh the game state
-                    const gameRes = await axios.get(`${API_BASE}/api/games/${gameId}`);
-                    const freshGameState = gameRes.data;
-                    setGameState(freshGameState);
-                    console.log('🔄 Fresh game state fetched');
-                    
-                    // Get the current round for winner data
-                    const currentRound = freshGameState.currentRound;
-                    const rounds = freshGameState.rounds || [];
-                    const currentRoundObj = rounds[currentRound - 1];
-                    
-                    // Send player scores and winner data
-                    console.log('🔄 Sending player/winner data...');
-                    await sendPlayerAndWinnerDataToCaptivate(freshGameState, currentRoundObj);
-                    setLastPlayerData(mapPlayerDataForCaptivate(freshGameState, currentRoundObj));
-                    console.log('✅ Player/winner data sent');
-                    
-                    alert('✅ Winner/Player data successfully resent to Captivate!');
-                    console.log('🔄 RESEND WINNER: Winner/player data resync finished successfully');
-                    
-                  } catch (err) {
-                    console.error('🔄 RESEND WINNER: Failed to resend winner/player data:', err);
-                    alert('❌ Failed to resend winner/player data to Captivate. Check console for details.');
-                  }
-                }}
-                style={{
-                  ...styles.button,
-                  backgroundColor: theme.colors.green,
-                  borderColor: theme.colors.green,
-                  fontSize: '1rem',
-                  padding: '0.75rem 1.25rem'
-                }}
-                onMouseEnter={e => Object.assign(e.target.style, {
-                  transform: 'translateY(-2px)',
-                  boxShadow: `0 8px 25px rgba(34, 197, 94, 0.3)`
-                })}
-                onMouseLeave={e => {
-                  e.target.style.transform = 'none';
-                  e.target.style.boxShadow = theme.shadows.button;
-                }}
-              >
-                🏆 Resend Winner Data
-              </button>
-            </div>
-          )}
-
-        </div>
 
         {/* New Game Button - Only show when a game is active */}
         {gameId && (

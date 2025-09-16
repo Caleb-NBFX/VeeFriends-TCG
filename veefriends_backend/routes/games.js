@@ -8,10 +8,15 @@ const reshuffleDecks = require('../utils/reshuffle'); // ADD THIS LINE
 // POST /api/games — create new game
 router.post('/', async (req, res) => {
   try {
-    const { player1, player2 } = req.body;
+    const { player1, player2, gameMode = 'official' } = req.body; // Add gameMode parameter
 
     if (!player1 || !player2) {
       return res.status(400).json({ error: 'Both players are required' });
+    }
+
+    // Validate gameMode
+    if (!['official', 'lowscore'].includes(gameMode)) {
+      return res.status(400).json({ error: 'Invalid game mode. Must be "official" or "lowscore"' });
     }
 
     const shuffledP1 = shuffle(player1.deck);
@@ -30,6 +35,7 @@ router.post('/', async (req, res) => {
       },
       rounds: [],
       currentRound: 0,
+      gameMode, // Add gameMode to the game object
       createdAt: new Date()
     });
 
@@ -64,7 +70,7 @@ router.post('/', async (req, res) => {
         };
         
         newGame.rounds.push(nextRound);
-        console.log('📦 Pre-created round 1 for pre-rendering with full card data');
+        console.log(`📦 Pre-created round 1 for pre-rendering with full card data (${gameMode} mode)`);
       }
     }
 

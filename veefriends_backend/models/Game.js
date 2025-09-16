@@ -54,6 +54,7 @@ const GameSchema = new mongoose.Schema({
     P1: { type: Boolean, default: false },
     P2: { type: Boolean, default: false }
   },
+  gameMode: { type: String, enum: ['official', 'lowscore'], default: 'official' }, // Add this field
   winner: String, // Add this field to track game winner
   createdAt: {
     type: Date,
