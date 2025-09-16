@@ -175,6 +175,13 @@ function DeckBuilder() {
     }
   };
 
+  const SPECIAL_CHARACTERS = {
+    'GIFT GOAT': {
+      fixedRarity: 'giftgoat',
+      disableRaritySelection: true
+    }
+  };
+
   const rarityPoints = {
     "Core": 0,
     "Rare": 2,
@@ -185,7 +192,8 @@ function DeckBuilder() {
     "Gold": 5,
     "Emerald": 5,
     "Diamond": 5,
-    "Bubblegum": 5
+    "Bubblegum": 5,
+    "giftgoat": 0  // Add Gift Goat rarity points
   };
 
   const platforms = [
@@ -220,7 +228,14 @@ function DeckBuilder() {
   const addCard = async () => {
     if (deck.length >= 20) return alert('Deck is full');
     if (deck.some(c => c.character === character)) return alert('Character already in deck');
-    if (totalRarityPoints + (rarityPoints[rarity] || 0) > 15) return alert('Not enough rarity points');
+    
+    // Handle special characters like Gift Goat
+    let cardRarity = rarity;
+    if (SPECIAL_CHARACTERS[character]) {
+      cardRarity = SPECIAL_CHARACTERS[character].fixedRarity;
+    }
+    
+    if (totalRarityPoints + (rarityPoints[cardRarity] || 0) > 15) return alert('Not enough rarity points');
     if (!allCharacters.includes(character)) return alert('Invalid character name');
 
     try {
@@ -232,14 +247,14 @@ function DeckBuilder() {
       console.log('Found card data:', cardData);
       console.log('Looking for character:', character);
       
-      // Add this debug line right before you create the card object:
-      console.log('Adding card with character:', character, 'rarity:', rarity);
+      // Use the determined rarity (fixed for special characters)
+      console.log('Adding card with character:', character, 'rarity:', cardRarity);
       
-      const card = { character, rarity };
+      const card = { character, rarity: cardRarity };
       console.log('Card object created:', card);
       console.log('Generated URL:', getOptimizedCardImageUrl(card, { width: 200, height: 280 }));
       
-      const newCard = { character, rarity, ...cardData };
+      const newCard = { character, rarity: cardRarity, ...cardData };
       console.log('New card object:', newCard);
       
       setDeck([...deck, newCard]);
@@ -250,7 +265,7 @@ function DeckBuilder() {
       setTimeout(() => setPreviewCard(null), 5000);
     } catch (err) {
       console.error('Failed to fetch card data:', err);
-      setDeck([...deck, { character, rarity }]);
+      setDeck([...deck, { character, rarity: cardRarity }]);
       setCharacter('');
       setFilteredCharacters([]);
     }
@@ -410,7 +425,7 @@ function DeckBuilder() {
       let currentRarityPoints = totalRarityPoints;
       const remainingSlots = 20 - currentDeck.length;
       
-      // Rarities we can use (excluding spectacular classes)
+      // Rarities we can use (REMOVED giftgoat - only Gift Goat should use that)
       const allowedRarities = ['Core', 'Rare', 'Very Rare', 'Epic'];
       const maxRarityPoints = 15;
       
@@ -422,35 +437,40 @@ function DeckBuilder() {
         const remainingSlotsAfterThis = remainingSlots - i - 1;
         const remainingPointBudget = maxRarityPoints - currentRarityPoints;
         
-        // Determine what rarities are feasible for this slot
-        const feasibleRarities = allowedRarities.filter(rarity => {
-          const points = rarityPoints[rarity] || 0;
-          // Can we afford this rarity and still have budget for remaining slots?
-          return points <= remainingPointBudget;
-        });
-        
-        if (feasibleRarities.length === 0) {
-          // If no rarities fit budget, force Core (0 points)
-          feasibleRarities.push('Core');
-        }
-        
-        // Weighted selection favoring higher rarities when budget allows
-        let selectedRarity;
-        if (remainingPointBudget >= 4 && feasibleRarities.includes('Epic')) {
-          // Prefer Epic if we have budget
-          const weights = { 'Core': 1, 'Rare': 2, 'Very Rare': 3, 'Epic': 4 };
-          const weightedRarities = feasibleRarities.flatMap(rarity => 
-            Array(weights[rarity] || 1).fill(rarity)
-          );
-          selectedRarity = weightedRarities[Math.floor(Math.random() * weightedRarities.length)];
-        } else {
-          // Random selection from feasible options
-          selectedRarity = feasibleRarities[Math.floor(Math.random() * feasibleRarities.length)];
-        }
-        
-        // Select a random card and assign the selected rarity
+        // Select a random card first
         const cardIndex = Math.floor(Math.random() * shuffledCards.length);
         const selectedCard = shuffledCards.splice(cardIndex, 1)[0];
+        
+        // Check if this is a special character (like Gift Goat)
+        let selectedRarity;
+        if (SPECIAL_CHARACTERS[selectedCard.character.toUpperCase()]) {
+          selectedRarity = SPECIAL_CHARACTERS[selectedCard.character.toUpperCase()].fixedRarity;
+        } else {
+          // Determine what rarities are feasible for this slot
+          const feasibleRarities = allowedRarities.filter(rarity => {
+            const points = rarityPoints[rarity] || 0;
+            // Can we afford this rarity and still have budget for remaining slots?
+            return points <= remainingPointBudget;
+          });
+          
+          if (feasibleRarities.length === 0) {
+            // If no rarities fit budget, force Core (0 points)
+            feasibleRarities.push('Core');
+          }
+          
+          // Weighted selection favoring higher rarities when budget allows
+          if (remainingPointBudget >= 4 && feasibleRarities.includes('Epic')) {
+            // Prefer Epic if we have budget
+            const weights = { 'Core': 1, 'Rare': 2, 'Very Rare': 3, 'Epic': 4 };
+            const weightedRarities = feasibleRarities.flatMap(rarity => 
+              Array(weights[rarity] || 1).fill(rarity)
+            );
+            selectedRarity = weightedRarities[Math.floor(Math.random() * weightedRarities.length)];
+          } else {
+            // Random selection from feasible options
+            selectedRarity = feasibleRarities[Math.floor(Math.random() * feasibleRarities.length)];
+          }
+        }
         
         const newCard = {
           character: selectedCard.character,
@@ -509,6 +529,16 @@ function DeckBuilder() {
       setDeck([]);
       alert('All cards removed from deck!');
     }
+  };
+
+  // Add this logging function near the top of your component, after the imports
+  const logImageLoad = (card, src, status, details = '') => {
+    const timestamp = new Date().toLocaleTimeString();
+    console.group(`🖼️ [${timestamp}] Image ${status}: ${card.character} (${card.rarity})`);
+    console.log('Source URL:', src);
+    console.log('Card data:', card);
+    if (details) console.log('Details:', details);
+    console.groupEnd();
   };
 
   return (
@@ -677,9 +707,12 @@ function DeckBuilder() {
             <select 
               value={rarity} 
               onChange={e => setRarity(e.target.value)}
+              disabled={SPECIAL_CHARACTERS[character]?.disableRaritySelection}
               style={{
                 ...styles.select,
-                boxSizing: 'border-box'
+                boxSizing: 'border-box',
+                opacity: SPECIAL_CHARACTERS[character]?.disableRaritySelection ? 0.5 : 1,
+                cursor: SPECIAL_CHARACTERS[character]?.disableRaritySelection ? 'not-allowed' : 'pointer'
               }}
             >
               <option>Core</option>
@@ -693,6 +726,16 @@ function DeckBuilder() {
               <option>Hologram</option>
               <option>Lava</option>
             </select>
+            {SPECIAL_CHARACTERS[character]?.disableRaritySelection && (
+              <div style={{ 
+                fontSize: '0.8rem', 
+                color: theme.colors.gold, 
+                marginTop: '0.25rem',
+                fontStyle: 'italic'
+              }}>
+                ⭐ {character} has a fixed rarity
+              </div>
+            )}
             <button 
               onClick={addCard}
               style={styles.button}
@@ -732,11 +775,11 @@ function DeckBuilder() {
           <div style={styles.deckGrid}>
             {deck.map((card, idx) => {
               const imageUrl = getOptimizedCardImageUrl(card, { width: 200, height: 280 });
-              const fallbackUrl = getCardFallbackImage(card);
+              const fallbackUrl = getCardFallbackImage(card, { width: 200, height: 280 });
               
               return (
                 <div 
-                  key={idx} 
+                  key={`${card.character}-${card.rarity}-${idx}`}
                   style={{
                     ...styles.cardContainer,
                     ...(hoveredCardIndex === idx ? styles.cardContainerHovered : {})
@@ -744,28 +787,43 @@ function DeckBuilder() {
                   onMouseEnter={() => setHoveredCardIndex(idx)}
                   onMouseLeave={() => setHoveredCardIndex(null)}
                 >
-                  {imageUrl ? (
-                    <img 
-                      src={imageUrl} 
-                      alt={card.character}
-                      style={styles.cardImage}
-                      onError={(e) => e.target.src = fallbackUrl}
-                    />
-                  ) : (
-                    <div style={{
-                      ...styles.cardImage,
-                      height: '150px',
-                      backgroundColor: '#E5E7EB',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '12px',
-                      fontWeight: 'bold',
-                      color: '#000'
-                    }}>
-                      No Image
-                    </div>
-                  )}
+                  <img
+                    src={imageUrl}
+                    style={styles.cardImage}
+                    alt={card.character}
+                    onLoad={(e) => {
+                      logImageLoad(card, e.target.src, 'SUCCESS', 'Primary image loaded');
+                    }}
+                    onError={(e) => {
+                      logImageLoad(card, e.target.src, 'FAILED', 'Primary image failed, trying fallback...');
+                      
+                      // Add a small delay before switching to fallback to handle rate limiting
+                      setTimeout(() => {
+                        const originalSrc = e.target.src;
+                        e.target.src = fallbackUrl;
+                        
+                        e.target.onError = (fallbackEvent) => {
+                          logImageLoad(card, fallbackEvent.target.src, 'FAILED', 'Character fallback also failed, trying social...');
+                          
+                          // Try social fallback as last resort
+                          const socialFallback = getSocialFallbackImage(card, { width: 200, height: 280 });
+                          fallbackEvent.target.src = socialFallback;
+                          
+                          fallbackEvent.target.onError = (socialEvent) => {
+                            logImageLoad(card, socialEvent.target.src, 'FAILED', 'All fallbacks failed');
+                          };
+                          
+                          fallbackEvent.target.onLoad = (socialEvent) => {
+                            logImageLoad(card, socialEvent.target.src, 'SUCCESS', 'Social fallback loaded');
+                          };
+                        };
+                        
+                        e.target.onLoad = (fallbackEvent) => {
+                          logImageLoad(card, fallbackEvent.target.src, 'SUCCESS', 'Character fallback loaded');
+                        };
+                      }, 500); // 500ms delay to handle rate limiting
+                    }}
+                  />
                   
                   <div style={styles.cardName}>
                     {card.character}

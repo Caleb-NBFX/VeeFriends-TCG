@@ -1,12 +1,33 @@
-// Helper function to generate card image URLs from Cloudinary
-export function getCardImageUrl(card) {
-  if (!card || !card.character) return null;
+// Update the helper functions to include character name fixes
+function normalizeCharacterName(characterName) {
+  if (!characterName) return '';
   
-  const characterSlug = card.character
+  // Special case handling for specific characters
+  const specialCases = {
+    'O.G. OX': 'OG OX',
+    'O.G.OX': 'OG OX',
+    'GIFT GOAT': 'GIFT GOAT'
+  };
+  
+  const upperName = characterName.toUpperCase();
+  return specialCases[upperName] || characterName;
+}
+
+function createCharacterSlug(characterName) {
+  const normalizedName = normalizeCharacterName(characterName);
+  
+  return normalizedName
     .toLowerCase()
     .replace(/'/g, '')  // Remove apostrophes first
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '');
+}
+
+// Update the existing functions to use the new helper
+export function getCardImageUrl(card) {
+  if (!card || !card.character) return null;
+  
+  const characterSlug = createCharacterSlug(card.character);
   
   // Fix rarity mapping to match Cloudinary filenames
   const raritySlug = (card.rarity || 'core')
@@ -14,40 +35,75 @@ export function getCardImageUrl(card) {
     .replace(/\s+/g, '') // Remove spaces: "Very Rare" -> "veryrare"
     .replace(/[^a-z0-9]/g, ''); // Remove any special characters
   
-  // Clean path structure (after fixing duplicates)
+  // Clean path structure
   const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || 'dfecvzwvg';
   return `https://res.cloudinary.com/${cloudName}/image/upload/veefriends/cards/${characterSlug}-${raritySlug}`;
 }
 
-// Fallback for when image fails to load
-export function getCardFallbackImage(card) {
+// Improved fallback strategy with proper cropping
+export function getCardFallbackImage(card, options = {}) {
   const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || 'dfecvzwvg';
   
   if (!card || !card.character) {
-    // Use a known working card as fallback
-    return `https://res.cloudinary.com/${cloudName}/image/upload/veefriends/cards/5555-fan-core`;
+    // Ultimate fallback - known working image with proper cropping
+    const { width = 200, height = 280 } = options;
+    return `https://res.cloudinary.com/${cloudName}/image/upload/w_${width},h_${height},c_fill,g_center,q_auto,f_auto/veefriends/social/5555-fan`;
   }
   
-  // Try the image field from metadata as fallback
-  if (card.image) {
-    // Remove any file extension from the metadata
-    const imageName = card.image.replace(/\.(png|jpg|jpeg)$/i, '');
-    return `https://res.cloudinary.com/${cloudName}/image/upload/veefriends/cards/${imageName}`;
-  }
+  // Try character image as first fallback (better quality than social)
+  const characterSlug = createCharacterSlug(card.character);
+  const { width = 200, height = 280 } = options;
   
-  // Default fallback to a known working card
-  return `https://res.cloudinary.com/${cloudName}/image/upload/veefriends/cards/5555-fan-core`;
+  return `https://res.cloudinary.com/${cloudName}/image/upload/w_${width},h_${height},c_fill,g_center,q_auto,f_auto/veefriends/characters/${characterSlug}-classic-shrinkwrapped`;
 }
 
-// Helper to get optimized image with transformations
+// Improved social fallback for when character fallback also fails
+export function getSocialFallbackImage(card, options = {}) {
+  const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || 'dfecvzwvg';
+  
+  if (!card || !card.character) {
+    const { width = 200, height = 280 } = options;
+    return `https://res.cloudinary.com/${cloudName}/image/upload/w_${width},h_${height},c_fill,g_center,q_auto,f_auto/veefriends/social/5555-fan`;
+  }
+  
+  const characterSlug = createCharacterSlug(card.character);
+  const { width = 200, height = 280 } = options;
+  
+  return `https://res.cloudinary.com/${cloudName}/image/upload/w_${width},h_${height},c_fill,g_center,q_auto,f_auto/veefriends/social/${characterSlug}`;
+}
+
+// Helper to get social image URL with proper cropping
+export function getSocialImageUrl(character, options = {}) {
+  if (!character) return null;
+  
+  const characterSlug = createCharacterSlug(character);
+  const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || 'dfecvzwvg';
+  
+  // Build transformation parameters with cropping
+  const transformations = [];
+  
+  if (options.width) transformations.push(`w_${options.width}`);
+  if (options.height) transformations.push(`h_${options.height}`);
+  if (options.width && options.height) {
+    transformations.push('c_fill', 'g_center'); // Crop to fill dimensions, center gravity
+  }
+  if (options.quality) transformations.push(`q_${options.quality}`);
+  if (options.format) transformations.push(`f_${options.format}`);
+  
+  // Default optimizations
+  if (!options.quality) transformations.push('q_auto');
+  if (!options.format) transformations.push('f_auto');
+  
+  const transformString = transformations.length > 0 ? `${transformations.join(',')}/` : '';
+  
+  return `https://res.cloudinary.com/${cloudName}/image/upload/${transformString}veefriends/social/${characterSlug}`;
+}
+
+// Helper to get optimized image with transformations and proper cropping
 export function getOptimizedCardImageUrl(card, options = {}) {
   if (!card || !card.character) return null;
   
-  const characterSlug = card.character
-    .toLowerCase()
-    .replace(/'/g, '')  // Remove apostrophes first
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '');
+  const characterSlug = createCharacterSlug(card.character);
   
   // Fix rarity mapping to match Cloudinary filenames
   const raritySlug = (card.rarity || 'core')
@@ -57,22 +113,23 @@ export function getOptimizedCardImageUrl(card, options = {}) {
   
   const cloudName = process.env.REACT_APP_CLOUDINARY_CLOUD_NAME || 'dfecvzwvg';
   
-  // Build transformation parameters
+  // Build transformation parameters with cropping
   const transformations = [];
   
   if (options.width) transformations.push(`w_${options.width}`);
   if (options.height) transformations.push(`h_${options.height}`);
+  if (options.width && options.height) {
+    transformations.push('c_fill', 'g_center'); // Crop to fill dimensions, center gravity
+  }
   if (options.quality) transformations.push(`q_${options.quality}`);
   if (options.format) transformations.push(`f_${options.format}`);
   
   // Default optimizations
-  if (transformations.length === 0) {
-    transformations.push('q_auto', 'f_auto');
-  }
+  if (!options.quality) transformations.push('q_auto');
+  if (!options.format) transformations.push('f_auto');
   
   const transformString = transformations.length > 0 ? `${transformations.join(',')}/` : '';
   
-  // Clean path structure - NO .png extension needed
   return `https://res.cloudinary.com/${cloudName}/image/upload/${transformString}veefriends/cards/${characterSlug}-${raritySlug}`;
 }
 
@@ -104,24 +161,8 @@ export const LOGO_SIZES = {
 };
 
 // Convenience functions for common logo sizes
-export function getVeeFriendsLogoSmall() {
-  return getVeeFriendsLogo(LOGO_SIZES.small);
-}
-
-export function getVeeFriendsLogoMedium() {
-  return getVeeFriendsLogo(LOGO_SIZES.medium);
-}
-
-export function getVeeFriendsLogoLarge() {
-  return getVeeFriendsLogo(LOGO_SIZES.large);
-}
-
 export function getVeeFriendsLogoHeader() {
   return getVeeFriendsLogo(LOGO_SIZES.header);
-}
-
-export function getVeeFriendsLogoMobile() {
-  return getVeeFriendsLogo(LOGO_SIZES.mobile);
 }
 
 // Debug function to test URL generation
@@ -129,13 +170,5 @@ export function debugCardImageUrl(card) {
   console.log('Card:', card);
   const url = getOptimizedCardImageUrl(card, { width: 200, height: 280 });
   console.log('Generated URL:', url);
-  return url;
-}
-
-// Debug function to test logo URL generation
-export function debugLogoUrl(options) {
-  console.log('Logo options:', options);
-  const url = getVeeFriendsLogo(options);
-  console.log('Generated logo URL:', url);
   return url;
 }

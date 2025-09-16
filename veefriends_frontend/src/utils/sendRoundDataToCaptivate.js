@@ -3,7 +3,19 @@ import { sendVariablesToCaptivate } from './useCaptivate';
 
 // Helper to format character names for filenames
 function toSlug(str) {
-  return (str || '')
+  if (!str) return '';
+  
+  // Special case handling for specific characters
+  const specialCases = {
+    'O.G. OX': 'OG OX',
+    'O.G.OX': 'OG OX',
+    'GIFT GOAT': 'GIFT GOAT'
+  };
+  
+  const upperStr = str.toUpperCase();
+  const normalizedStr = specialCases[upperStr] || str;
+  
+  return normalizedStr
     .toLowerCase()
     .replace(/'/g, '')  // Remove apostrophes first
     .replace(/[^a-z0-9]+/g, '-')
