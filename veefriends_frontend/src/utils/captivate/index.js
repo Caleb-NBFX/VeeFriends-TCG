@@ -173,6 +173,14 @@ export async function sendPlayerAndWinner(gameState, roundData) {
   return ServiceHandler.scheduler.scheduleAction('update', ServiceHandler.inputName, '', variables);
 }
 
+// Send a single card's variables to Captivate as the winner (manual lookup override)
+export async function sendWinnerCard(card) {
+  const variables = buildCardVars(card, 'winner');
+  await getCaptivateScheduler();
+  if (!ServiceHandler.scheduler) return null;
+  return ServiceHandler.scheduler.scheduleAction('update', ServiceHandler.inputName, '', variables);
+}
+
 // Send current round as 'update' to all templates
 // Note: sendRoundPrepare (setVars pre-load) is intentionally omitted — pre-loading requires
 // separate off-screen variable bindings (e.g. next_card1_*) in the template, which are not

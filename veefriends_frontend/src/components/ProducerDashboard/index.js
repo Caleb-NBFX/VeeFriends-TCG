@@ -8,16 +8,22 @@ import {
 } from '../../utils/captivate/index';
 import { getVeeFriendsLogoHeader } from '../../utils/imageUtils';
 import { useVeeFriendsTheme } from '../../theme/VeeFriendsTheme';
-import GameSetup   from './GameSetup';
-import GameStatus  from './GameStatus';
+import GameSetup    from './GameSetup';
+import GameStatus   from './GameStatus';
 import GameControls from './GameControls';
-import AdminEdit   from './AdminEdit';
+import AdminEdit    from './AdminEdit';
+import WinnerLookup from './WinnerLookup';
 
 const PROD_URL = 'https://veefriends-tgc.onrender.com';
 
 function ProducerDashboard() {
   // --- Eager Captivate connection init ---
   useEffect(() => { getCaptivateScheduler().catch(() => {}); }, []);
+
+  // --- Fetch all cards for character lookup ---
+  useEffect(() => {
+    axios.get(`${API_BASE}/api/cards`).then(res => setAllCards(res.data)).catch(() => {});
+  }, []);
 
   // --- Page meta ---
   useEffect(() => {
@@ -35,6 +41,7 @@ function ProducerDashboard() {
   const [player2Decks, setPlayer2Decks] = useState([]);
   const [selectedDeck1, setSelectedDeck1] = useState(null);
   const [selectedDeck2, setSelectedDeck2] = useState(null);
+  const [allCards, setAllCards] = useState([]);
   const [gameId, setGameId] = useState('');
   const [gameState, setGameState] = useState(null);
   const [loadGameId, setLoadGameId] = useState('');
@@ -255,6 +262,9 @@ function ProducerDashboard() {
             TCG Dashboard
           </div>
         </div>
+
+        {/* Character Lookup — always visible, sends winner vars to Captivate */}
+        <WinnerLookup allCards={allCards} theme={theme} baseStyles={baseStyles} />
 
         {/* Game Setup (always visible) */}
         <GameSetup
