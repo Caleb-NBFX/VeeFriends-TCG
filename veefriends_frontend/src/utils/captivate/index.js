@@ -151,9 +151,13 @@ export async function sendRoundUpdate(roundData) {
   return scheduleOnTemplates('update', buildRoundVars(roundData));
 }
 
-// Send next-round variables as 'setVars' to all templates (off-screen pre-load)
+// Pre-render next-round variables into Captivate's cache.
+// Uses 'render' action with empty title name — Captivate caches the render at the
+// input level so any template playing this input gets an instant transition.
 export async function sendRoundPrepare(roundData) {
-  return scheduleOnTemplates('setVars', buildRoundVars(roundData));
+  await getCaptivateScheduler();
+  if (!ServiceHandler.scheduler) return null;
+  return ServiceHandler.scheduler.scheduleAction('render', ServiceHandler.inputName, '', buildRoundVars(roundData));
 }
 
 // Send player scores + winner card as 'update' (uses scheduler directly, not per-template)
@@ -181,12 +185,8 @@ export async function sendWinnerCard(card) {
   return ServiceHandler.scheduler.scheduleAction('update', ServiceHandler.inputName, '', variables);
 }
 
-// Send current round as 'update' to all templates
-// Note: sendRoundPrepare (setVars pre-load) is intentionally omitted — pre-loading requires
-// separate off-screen variable bindings (e.g. next_card1_*) in the template, which are not
-// currently set up. Add back when templates support it.
+// Send current round as 'update' to all templates, and pre-render next round into cache.
 export async function sendBothRounds(currentRound, nextRound, gameState = null) {
-  if (currentRound) {
-    return sendRoundUpdate(currentRound).catch(() => {});
-  }
+  if (currentRound) sendRoundUpdate(currentRound).catch(() => {});
+  if (nextRound)    sendRoundPrepare(nextRound).catch(() => {});
 }

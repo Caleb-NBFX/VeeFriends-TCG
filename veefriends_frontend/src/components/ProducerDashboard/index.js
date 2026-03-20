@@ -110,7 +110,7 @@ function ProducerDashboard() {
       const roundObj = game.rounds?.[game.currentRound - 1];
       if (roundObj) {
         lastRoundIdRef.current = roundObj._id;
-        await sendBothRounds(roundObj, game.rounds?.[game.currentRound], game);
+        await sendBothRounds(roundObj, game.nextRoundPreview, game);
       }
     }
   };
@@ -172,7 +172,7 @@ function ProducerDashboard() {
       const roundObj = game.rounds?.[game.currentRound - 1];
       if (roundObj) {
         lastRoundIdRef.current = roundObj._id;
-        await sendRoundUpdate(roundObj);
+        await sendBothRounds(roundObj, game.nextRoundPreview, game);
       }
     } catch {
       alert('Failed to start game');
@@ -185,7 +185,7 @@ function ProducerDashboard() {
       setGameState(res.data);
       alert('Round started!');
       const roundObj = res.data.rounds?.[res.data.currentRound - 1];
-      if (roundObj) await sendBothRounds(roundObj, res.data.rounds?.[res.data.currentRound], res.data);
+      if (roundObj) await sendBothRounds(roundObj, res.data.nextRoundPreview, res.data);
     } catch {
       alert('Failed to start round');
     }
@@ -226,8 +226,7 @@ function ProducerDashboard() {
         // Round changed → send current + next round data
         if (roundId && lastRoundIdRef.current !== roundId) {
           lastRoundIdRef.current = roundId;
-          const nextRound = rounds[res.data.currentRound]; // next index
-          await sendBothRounds(roundObj, nextRound, res.data);
+          await sendBothRounds(roundObj, res.data.nextRoundPreview, res.data);
         }
 
         // New round winner → send player + winner data

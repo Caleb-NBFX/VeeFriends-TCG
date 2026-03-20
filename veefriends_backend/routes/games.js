@@ -7,17 +7,13 @@ const reshuffleDecks   = require('../utils/reshuffle');
 const { RARITY_MULTIPLIERS, RARITY_META } = require('../config/constants');
 
 // ---------------------------------------------------------------------------
-// Helper: draw a card from the deck, fetching full metadata from DB
+// Helper: look up full card metadata for a single deck entry
 // ---------------------------------------------------------------------------
-async function drawCard(deck) {
-  const [next, ...rest] = deck;
+async function lookupCard(deckEntry) {
+  let cardMeta = await Card.findOne({ character: new RegExp(`^${deckEntry.character.trim()}$`, 'i') });
 
-  // Exact match first
-  let cardMeta = await Card.findOne({ character: new RegExp(`^${next.character.trim()}$`, 'i') });
-
-  // Fuzzy fallback chain
   if (!cardMeta) {
-    const clean = next.character.replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();
+    const clean = deckEntry.character.replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();
     cardMeta = await Card.findOne({ character: new RegExp(`^${clean}$`, 'i') });
 
     if (!cardMeta && clean.split(' ')[0].length > 3) {
@@ -38,41 +34,59 @@ async function drawCard(deck) {
     }
   }
 
-  // Default fallback if still no match
   if (!cardMeta) {
     cardMeta = {
-      character: next.character,
+      character: deckEntry.character,
       aura: 50, skill: 50, stamina: 50,
       score: 1.0, tier: 'Unknown',
-      quote: `Card data not found for ${next.character}`,
+      quote: `Card data not found for ${deckEntry.character}`,
       image: '',
     };
   }
 
-  const rarity     = next.rarity;
+  const rarity     = deckEntry.rarity;
   const multiplier = RARITY_MULTIPLIERS[rarity] ?? 1;
   const baseScore  = parseFloat((cardMeta.score * multiplier).toFixed(2));
   const charSlug   = cardMeta.character.toLowerCase().replace(/\s+/g, '-');
   const raritySlug = rarity.toLowerCase().replace(/\s+/g, '');
 
   return {
-    card: {
-      character:   cardMeta.character,
-      Aura:        cardMeta.aura,
-      Skill:       cardMeta.skill,
-      Stamina:     cardMeta.stamina,
-      Score:       baseScore,
-      rarity,
-      card:        `${charSlug}-${raritySlug}.png`,
-      rarityImage: RARITY_META[rarity]?.icon  || 'core.png',
-      color:       RARITY_META[rarity]?.color || '#d3d3d3',
-      tier:        cardMeta.tier  || '',
-      quote:       cardMeta.quote || '',
-      image:       cardMeta.image || '',
-      vfc:         `https://veefriends.com/${charSlug}`,
-    },
-    remaining: rest,
+    character:   cardMeta.character,
+    Aura:        cardMeta.aura,
+    Skill:       cardMeta.skill,
+    Stamina:     cardMeta.stamina,
+    Score:       baseScore,
+    rarity,
+    card:        `${charSlug}-${raritySlug}.png`,
+    rarityImage: RARITY_META[rarity]?.icon  || 'core.png',
+    color:       RARITY_META[rarity]?.color || '#d3d3d3',
+    tier:        cardMeta.tier  || '',
+    quote:       cardMeta.quote || '',
+    image:       cardMeta.image || '',
+    vfc:         `https://veefriends.com/${charSlug}`,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Helper: draw a card from the deck
+// ---------------------------------------------------------------------------
+async function drawCard(deck) {
+  const [next, ...rest] = deck;
+  const card = await lookupCard(next);
+  return { card, remaining: rest };
+}
+
+// ---------------------------------------------------------------------------
+// Helper: peek at the top of both decks and return next-round preview data
+// without mutating game state. Returns null if either deck is empty.
+// ---------------------------------------------------------------------------
+async function computeNextRoundPreview(game) {
+  if (!game.player1.deck.length || !game.player2.deck.length) return null;
+  const [C1, C2] = await Promise.all([
+    lookupCard(game.player1.deck[0]),
+    lookupCard(game.player2.deck[0]),
+  ]);
+  return { C1, C2 };
 }
 
 // ---------------------------------------------------------------------------
@@ -137,30 +151,10 @@ router.post('/', async (req, res) => {
       createdAt:    new Date(),
     });
 
-    // Pre-create round 1 data (deck[1]) for Captivate pre-rendering
-    if (newGame.player1.deck.length > 1 && newGame.player2.deck.length > 1) {
-      const p1Ref = newGame.player1.deck[1];
-      const p2Ref = newGame.player2.deck[1];
-      const p1Next = await Card.findOne({ character: p1Ref.character, rarity: p1Ref.rarity });
-      const p2Next = await Card.findOne({ character: p2Ref.character, rarity: p2Ref.rarity });
-
-      if (p1Next && p2Next) {
-        newGame.rounds.push({
-          round:    1,
-          C1:       p1Next.toObject(),
-          C2:       p2Next.toObject(),
-          winner:   null, result: null, attribute: null,
-          attacker: newGame.attacker,
-          status:   'prepared',
-          challengedAttributes: [],
-          rejections: { Aura: false, Skill: false, Stamina: false },
-        });
-      }
-    }
-
     const savedGame = await newGame.save();
     const gameWithFirstRound = await startRoundForGame(savedGame._id);
-    res.status(201).json(gameWithFirstRound);
+    const nextRoundPreview = await computeNextRoundPreview(gameWithFirstRound);
+    res.status(201).json({ ...gameWithFirstRound.toObject(), nextRoundPreview });
   } catch (error) {
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -172,7 +166,8 @@ router.post('/', async (req, res) => {
 router.post('/:id/start-round', async (req, res) => {
   try {
     const updatedGame = await startRoundForGame(req.params.id);
-    res.json(updatedGame);
+    const nextRoundPreview = await computeNextRoundPreview(updatedGame);
+    res.json({ ...updatedGame.toObject(), nextRoundPreview });
   } catch (error) {
     res.status(500).json({ error: 'Failed to start round' });
   }
@@ -185,7 +180,8 @@ router.get('/:id', async (req, res) => {
   try {
     const game = await Game.findById(req.params.id);
     if (!game) return res.status(404).json({ error: 'Game not found' });
-    res.json(game);
+    const nextRoundPreview = await computeNextRoundPreview(game);
+    res.json({ ...game.toObject(), nextRoundPreview });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
