@@ -51,6 +51,17 @@ const RARITY_COLORS = {
   'spectacular': '#B1A5D0',
 };
 
+const RARITY_MULTIPLIERS = {
+  Core: 1, Rare: 1.25, 'Very Rare': 1.5, Epic: 2,
+  Hologram: 3, Lava: 3, Gold: 3, Emerald: 3, Diamond: 3, Bubblegum: 3,
+};
+
+const RARITY_ICONS = {
+  Core: 'core.png', Rare: 'rare.png', 'Very Rare': 'veryrare.png', Epic: 'epic.png',
+  Hologram: 'hologram.png', Lava: 'lava.png', Gold: 'gold.png',
+  Emerald: 'emerald.png', Diamond: 'diamond.png', Bubblegum: 'bubblegum.png',
+};
+
 // ---------------------------------------------------------------------------
 // Data transformation helpers (exported for UI display use)
 // ---------------------------------------------------------------------------
@@ -76,6 +87,26 @@ function getImageUrls(card) {
     imageUrl:      charSlug && raritySlug ? `${charSlug}-${raritySlug}.png` : '',
     socialImageUrl: charSlug ? `${charSlug}.png` : '',
     characterUrl:  charSlug ? `${charSlug}-classic-shrinkwrapped.png` : '',
+  };
+}
+
+// Normalize a raw DB card (lowercase fields, no rarityImage) into the drawn-card
+// format expected by buildCardVars. Pass the user-selected rarity separately since
+// WinnerLookup allows choosing a rarity that may differ from the card's DB entry.
+export function normalizeCardForCaptivate(rawCard, rarity) {
+  const baseScore  = rawCard.score ?? rawCard.Score ?? 0;
+  const multiplier = RARITY_MULTIPLIERS[rarity] ?? 1;
+  return {
+    character:   rawCard.character,
+    rarity,
+    Aura:        rawCard.aura     ?? rawCard.Aura     ?? 0,
+    Skill:       rawCard.skill    ?? rawCard.Skill    ?? 0,
+    Stamina:     rawCard.stamina  ?? rawCard.Stamina  ?? 0,
+    Score:       parseFloat((baseScore * multiplier).toFixed(2)),
+    rarityImage: RARITY_ICONS[rarity] ?? 'core.png',
+    tier:        rawCard.tier  ?? '',
+    quote:       rawCard.quote ?? '',
+    vfc:         rawCard.vfc   ?? '',
   };
 }
 

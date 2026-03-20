@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { sendWinnerCard } from '../../utils/captivate/index';
+import { sendWinnerCard, normalizeCardForCaptivate } from '../../utils/captivate/index';
 
 const RARITIES = ['Core', 'Rare', 'Very Rare', 'Epic', 'Bubblegum', 'Diamond', 'Emerald', 'Gold', 'Hologram', 'Lava'];
 
@@ -27,7 +27,7 @@ function WinnerLookup({ allCards, theme, baseStyles }) {
     if (!cardData) { setStatus('error'); return; }
     setStatus('sending');
     try {
-      await sendWinnerCard({ ...cardData, rarity });
+      await sendWinnerCard(normalizeCardForCaptivate(cardData, rarity));
       setStatus('sent');
       setTimeout(() => setStatus(null), 3000);
     } catch {
